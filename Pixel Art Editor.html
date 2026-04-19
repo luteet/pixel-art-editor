@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixel Art Editor</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+body { background: #1a1a1f; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #e8e8ec; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #111114; }
+::-webkit-scrollbar-thumb { background: #333340; border-radius: 3px; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+
+/* TOPBAR */
+.topbar {
+  height: 44px; background: #13131a; border-bottom: 1px solid #2a2a35;
+  display: flex; align-items: center; padding: 0 12px; gap: 4px; flex-shrink: 0; z-index: 10;
+}
+.topbar-logo { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: #a78bfa; margin-right: 6px; }
+.topbar-sep { width: 1px; height: 20px; background: #2a2a35; margin: 0 4px; }
+.topbar-btn {
+  background: none; border: none; color: #9999aa; padding: 4px 9px; border-radius: 5px;
+  font-size: 12px; cursor: pointer; transition: background 0.1s, color 0.1s;
+  display: flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.topbar-btn:hover { background: #2a2a3a; color: #e8e8ec; }
+.topbar-btn:disabled { opacity: 0.3; cursor: default; }
+.topbar-btn:disabled:hover { background: none; color: #9999aa; }
+.topbar-btn.active { color: #a78bfa; background: #1e1a2e; }
+.topbar-btn.danger:hover { background: #3a1f2a; color: #f87171; }
+.canvas-size-select {
+  background: #1e1e28; border: 1px solid #333340; color: #c0c0d0;
+  font-size: 12px; padding: 3px 8px; border-radius: 5px; cursor: pointer;
+}
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+
+/* MAIN */
+.main { display: flex; flex: 1; overflow: hidden; position: relative; }
+
+/* LEFT TOOLBAR */
+.toolbar {
+  width: 52px; background: #13131a; border-right: 1px solid #2a2a35;
+  display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 2px; flex-shrink: 0; z-index: 5;
+}
+.tool-btn {
+  width: 38px; height: 38px; border-radius: 8px; border: none; background: none;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: #888899; transition: all 0.1s; position: relative;
+}
+.tool-btn:hover { background: #222230; color: #c8c8e0; }
+.tool-btn.active { background: #2d2450; color: #a78bfa; }
+.tool-btn svg { width: 18px; height: 18px; }
+.tool-sep { width: 28px; height: 1px; background: #2a2a35; margin: 4px 0; }
+.tool-tip {
+  position: absolute; left: 46px; top: 50%; transform: translateY(-50%);
+  background: #222230; color: #e8e8ec; font-size: 11px; padding: 4px 8px;
+  border-radius: 5px; white-space: nowrap; pointer-events: none; opacity: 0;
+  transition: opacity 0.15s; z-index: 100; border: 1px solid #333340;
+}
+.tool-btn:hover .tool-tip { opacity: 1; }
+
+/* CANVAS */
+.canvas-area {
+  flex: 1; overflow: hidden; position: relative; cursor: crosshair;
+  background: #111116;
+}
+.canvas-area.panning { cursor: grabbing !important; }
+
+/* RIGHT PANEL */
+.right-panel {
+  width: 220px; background: #13131a; border-left: 1px solid #2a2a35;
+  display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto; z-index: 5;
+}
+.panel-section { padding: 12px; border-bottom: 1px solid #1e1e28; }
+.panel-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; color: #555566; text-transform: uppercase; margin-bottom: 8px; }
+
+.color-preview-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.color-swatch-main {
+  width: 44px; height: 44px; border-radius: 8px; border: 2px solid #333340; cursor: pointer;
+  position: relative; overflow: hidden; flex-shrink: 0;
+}
+.color-swatch-main input[type=color] { position: absolute; opacity: 0; width: 200%; height: 200%; top: -50%; left: -50%; cursor: pointer; }
+.color-hex {
+  flex: 1; background: #1e1e28; border: 1px solid #2a2a35; border-radius: 6px;
+  color: #c0c0d0; font-size: 13px; padding: 6px 8px; font-family: monospace; width: 0;
+}
+.color-hex:focus { outline: none; border-color: #a78bfa; }
+.opacity-row { display: flex; align-items: center; gap: 8px; }
+.opacity-label { font-size: 11px; color: #666677; min-width: 24px; }
+.opacity-slider { flex: 1; accent-color: #a78bfa; }
+
+.palette-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.palette-cell {
+  aspect-ratio: 1; border-radius: 4px; border: 1.5px solid transparent;
+  cursor: pointer; transition: transform 0.1s, border-color 0.1s;
+}
+.palette-cell:hover { transform: scale(1.12); border-color: #ffffff44; }
+.palette-cell.selected { border-color: #a78bfa !important; }
+.palette-add {
+  aspect-ratio: 1; border-radius: 4px; border: 1.5px dashed #333340;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: #444455; font-size: 14px; transition: all 0.1s;
+}
+.palette-add:hover { border-color: #555566; color: #777788; }
+
+.zoom-row { display: flex; align-items: center; gap: 6px; }
+.zoom-btn {
+  width: 26px; height: 26px; border-radius: 5px; border: 1px solid #2a2a35;
+  background: #1e1e28; color: #888899; cursor: pointer; font-size: 14px;
+  display: flex; align-items: center; justify-content: center; transition: all 0.1s;
+}
+.zoom-btn:hover { background: #2a2a3a; color: #e8e8ec; }
+.zoom-label { flex: 1; text-align: center; font-size: 12px; color: #666677; font-variant-numeric: tabular-nums; }
+.zoom-fit-btn {
+  font-size: 10px; padding: 3px 7px; border-radius: 4px; border: 1px solid #2a2a35;
+  background: none; color: #555566; cursor: pointer; transition: all 0.1s;
+}
+.zoom-fit-btn:hover { background: #1e1e28; color: #888899; }
+
+.layer-row {
+  display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px;
+  cursor: pointer; transition: background 0.1s; font-size: 12px;
+}
+.layer-row:hover { background: #1e1e28; }
+.layer-row.active { background: #222235; color: #a78bfa; }
+.layer-thumb { width: 24px; height: 24px; border-radius: 3px; border: 1px solid #2a2a35; flex-shrink: 0; image-rendering: pixelated; }
+.layer-name { flex: 1; }
+.layer-vis { background: none; border: none; color: #666677; cursor: pointer; font-size: 12px; padding: 2px; }
+.layer-vis:hover { color: #e8e8ec; }
+.add-layer-btn {
+  width: 100%; padding: 6px; border-radius: 6px; border: 1px dashed #2a2a35;
+  background: none; color: #555566; cursor: pointer; font-size: 12px; margin-top: 4px; transition: all 0.1s;
+}
+.add-layer-btn:hover { border-color: #444455; color: #888899; }
+
+.brush-sizes { display: flex; gap: 6px; align-items: center; }
+.brush-size-btn {
+  border: 1.5px solid #2a2a35; border-radius: 50%; background: #1e1e28;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.1s;
+}
+.brush-size-btn:hover { border-color: #555566; }
+.brush-size-btn.active { border-color: #a78bfa; background: #2d2450; }
+.brush-dot { border-radius: 50%; background: #c8c8e0; }
+
+/* STATUS BAR */
+.status-bar {
+  height: 24px; background: #13131a; border-top: 1px solid #2a2a35;
+  display: flex; align-items: center; padding: 0 12px; gap: 16px;
+  font-size: 11px; color: #444455; flex-shrink: 0;
+}
+.status-item span { color: #666677; }
+
+/* ── FLOATING PANEL ──────────────────────────────────────── */
+.float-panel {
+  position: fixed; background: #13131a; border: 1px solid #2a2a35;
+  border-radius: 10px; min-width: 210px; z-index: 200;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  display: flex; flex-direction: column;
+  user-select: none;
+}
+.float-panel-titlebar {
+  display: flex; align-items: center; padding: 0 10px;
+  height: 32px; cursor: grab; border-bottom: 1px solid #1e1e28;
+  border-radius: 10px 10px 0 0; flex-shrink: 0;
+}
+.float-panel-titlebar.dragging { cursor: grabbing; }
+.float-panel-title { flex: 1; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #a78bfa; pointer-events: none; }
+.float-panel-close {
+  width: 18px; height: 18px; border-radius: 50%; border: none;
+  background: #333340; color: #888899; cursor: pointer; font-size: 10px;
+  display: flex; align-items: center; justify-content: center; transition: all 0.1s; flex-shrink: 0;
+  position: relative; z-index: 10;
+}
+.float-panel-close:hover { background: #883333; color: #fff; }
+.float-panel-body { padding: 12px; overflow-y: auto; }
+
+/* ── DROPDOWN MENU ───────────────────────────────────────── */
+.dropdown { position: relative; }
+.dropdown-menu {
+  position: absolute; top: calc(100% + 4px); left: 0;
+  background: #1a1a24; border: 1px solid #2a2a35; border-radius: 8px;
+  padding: 4px; min-width: 170px; z-index: 500;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+}
+.dropdown-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px; border-radius: 5px; font-size: 12px;
+  color: #9999aa; cursor: pointer; transition: background 0.1s; gap: 10px;
+}
+.dropdown-item:hover { background: #2a2a3a; color: #e8e8ec; }
+.dropdown-item-check { color: #a78bfa; font-size: 11px; }
+
+/* ── LAYER RENAME ────────────────────────────────────────── */
+.layer-name-input {
+  flex: 1; background: #2a2a3a; border: 1px solid #a78bfa; border-radius: 4px;
+  color: #e8e8ec; font-size: 12px; padding: 1px 5px; outline: none;
+  font-family: inherit;
+}
+
+.tweak-row { margin-bottom: 10px; }
+.tweak-row:last-child { margin-bottom: 0; }
+.tweak-row label { font-size: 11px; color: #666677; display: block; margin-bottom: 4px; }
+.tweak-row input[type=range] { width: 100%; accent-color: #a78bfa; }
+.tweak-check { display: flex; align-items: center; gap: 6px; }
+.tweak-check input { accent-color: #a78bfa; }
+.tweak-check label { font-size: 12px; color: #888899; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* ── Palette ─────────────────────────────────────────────────────── */
+const DEFAULT_PALETTE = [
+  '#000000','#ffffff','#ff4444','#ff8800','#ffdd00','#44cc44',
+  '#2299ff','#8844ff','#ff44cc','#884422','#ffaaaa','#aaffaa',
+  '#aaccff','#ffccaa','#ccaaff','#555555','#999999','#cccccc',
+  '#1a1a2e','#16213e','#0f3460','#e94560','#533483','#2b9348',
+];
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "showGrid": true,
+  "gridOpacity": 0.3,
+  "checkerboard": true,
+  "smoothZoom": true
+}/*EDITMODE-END*/;
+
+/* ── Icons ───────────────────────────────────────────────────────── */
+const I = {
+  pencil:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>,
+  eraser:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>,
+  fill:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m19 11-8-8-8.5 8.5a5.5 5.5 0 0 0 7.78 7.78L19 11Z"/><path d="m19 11 2 2a3 3 0 0 1 0 4.24l-.34.34"/></svg>,
+  eyedrop:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8Z"/></svg>,
+  rect:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="0"/></svg>,
+  line:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="19" x2="19" y2="5"/></svg>,
+  mirror:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="3" x2="12" y2="21"/><path d="m3 9 4 3-4 3"/><path d="m21 9-4 3 4 3"/></svg>,
+  undo:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>,
+  redo:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>,
+  grid:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
+  download: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
+  trash:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+  eye:      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>,
+  eyeOff:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>,
+  panels:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="3" y1="9" x2="9" y2="9"/><line x1="3" y1="15" x2="9" y2="15"/></svg>,
+};
+
+/* ── Pixel helpers ───────────────────────────────────────────────── */
+const mkData = (w, h) => new Uint8ClampedArray(w * h * 4);
+const cloneData = d => new Uint8ClampedArray(d);
+function setPixel(data, w, x, y, r, g, b, a) {
+  if (x < 0 || y < 0 || x >= w || y >= data.length/(w*4)) return;
+  const i = (y*w+x)*4; data[i]=r; data[i+1]=g; data[i+2]=b; data[i+3]=a;
+}
+function getPixel(data, w, x, y) {
+  const i=(y*w+x)*4; return [data[i],data[i+1],data[i+2],data[i+3]];
+}
+function hexToRgba(hex, alpha=1) {
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return {r,g,b,a:Math.round(alpha*255)};
+}
+function rgbaToHex(r,g,b){return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');}
+function linePts(x0,y0,x1,y1){
+  const pts=[];let dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy;
+  for(;;){pts.push([x0,y0]);if(x0===x1&&y0===y1)break;let e2=2*err;if(e2>-dy){err-=dy;x0+=sx;}if(e2<dx){err+=dx;y0+=sy;}}
+  return pts;
+}
+function rectPts(x0,y0,x1,y1,filled){
+  const pts=[],[lx,rx]=[Math.min(x0,x1),Math.max(x0,x1)],[ty,by]=[Math.min(y0,y1),Math.max(y0,y1)];
+  if(filled){for(let y=ty;y<=by;y++)for(let x=lx;x<=rx;x++)pts.push([x,y]);}
+  else{for(let x=lx;x<=rx;x++){pts.push([x,ty]);pts.push([x,by]);}for(let y=ty+1;y<by;y++){pts.push([lx,y]);pts.push([rx,y]);}}
+  return pts;
+}
+function floodFill(data,w,h,x,y,r,g,b,a){
+  const [tr,tg,tb,ta]=getPixel(data,w,x,y);
+  if(tr===r&&tg===g&&tb===b&&ta===a)return;
+  const stack=[[x,y]],vis=new Uint8Array(w*h);
+  while(stack.length){
+    const [cx,cy]=stack.pop();
+    if(cx<0||cy<0||cx>=w||cy>=h||vis[cy*w+cx])continue;
+    const [pr,pg,pb,pa]=getPixel(data,w,cx,cy);
+    if(pr!==tr||pg!==tg||pb!==tb||pa!==ta)continue;
+    vis[cy*w+cx]=1;setPixel(data,w,cx,cy,r,g,b,a);
+    stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+  }
+}
+
+/* ── FloatingPanel component ─────────────────────────────────────── */
+function FloatingPanel({ title, visible, onClose, defaultPos, children }) {
+  const [pos, setPos] = useState(defaultPos || { x: 80, y: 80 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragging = useRef(false);
+  const dragOffset = useRef({ x: 0, y: 0 });
+  const titlebarRef = useRef(null);
+
+  const onTitlePointerDown = useCallback((e) => {
+    // Don't start drag if clicking the close button
+    if (e.target.closest('.float-panel-close')) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragging.current = true;
+    setIsDragging(true);
+    const panel = titlebarRef.current.parentElement;
+    const rect = panel.getBoundingClientRect();
+    dragOffset.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    titlebarRef.current.setPointerCapture(e.pointerId);
+  }, []);
+
+  const onPointerMove = useCallback((e) => {
+    if (!dragging.current) return;
+    const nx = e.clientX - dragOffset.current.x;
+    const ny = e.clientY - dragOffset.current.y;
+    setPos({ x: Math.max(0, nx), y: Math.max(0, ny) });
+  }, []);
+
+  const onPointerUp = useCallback(() => {
+    dragging.current = false;
+    setIsDragging(false);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div className="float-panel" style={{ left: pos.x, top: pos.y }}>
+      <div
+        ref={titlebarRef}
+        className={`float-panel-titlebar${isDragging ? ' dragging' : ''}`}
+        onPointerDown={onTitlePointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+      >
+        <span className="float-panel-title">{title}</span>
+        <button className="float-panel-close" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onClose(); }}>✕</button>
+      </div>
+      <div className="float-panel-body">{children}</div>
+    </div>
+  );
+}
+
+/* ── DropdownMenu component ──────────────────────────────────────── */
+function DropdownMenu({ label, items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', handler);
+    return () => document.removeEventListener('pointerdown', handler);
+  }, [open]);
+
+  return (
+    <div className="dropdown" ref={ref}>
+      <button className={`topbar-btn ${open ? 'active' : ''}`} onClick={() => setOpen(p => !p)}>
+        {label} <span style={{ fontSize: 9, opacity: 0.6 }}>▾</span>
+      </button>
+      {open && (
+        <div className="dropdown-menu" onClick={() => setOpen(false)}>
+          {items.map((item, i) => (
+            <div key={i} className="dropdown-item" onClick={item.action}>
+              <span>{item.label}</span>
+              {item.checked !== undefined && (
+                <span className="dropdown-item-check">{item.checked ? '✓' : ''}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Main App ────────────────────────────────────────────────────── */
+function App() {
+  // UI state
+  const [canvasSize, setCanvasSize] = useState(32);
+  const [zoom, setZoom] = useState(12.0);   // float for smooth zoom
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [tool, setTool] = useState('pencil');
+  const [brushSize, setBrushSize] = useState(1);
+  const [color, setColor] = useState('#a78bfa');
+  const [opacity, setOpacity] = useState(1);
+  const [showGrid, setShowGrid] = useState(true);
+  const [mirrorX, setMirrorX] = useState(false);
+  const [palette, setPalette] = useState(DEFAULT_PALETTE);
+  const [tweaks, setTweaks] = useState(TWEAK_DEFAULTS);
+  const [layers, setLayers] = useState(() => [{ id:1, name:'Layer 1', data:mkData(32,32), visible:true }]);
+  const [activeLayer, setActiveLayer] = useState(0);
+  const [cursorPos, setCursorPos] = useState(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const [hexInput, setHexInput] = useState('A78BFA');
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  // Floating panels visibility
+  const [panelVis, setPanelVis] = useState({ tweaks: false });
+
+  const togglePanel = (key) => setPanelVis(p => ({ ...p, [key]: !p[key] }));
+
+  // Refs
+  const layerIdRef = useRef(2);
+  const canvasSizeRef = useRef(32);
+  const zoomRef = useRef(12.0);
+  const offsetRef = useRef({ x:0, y:0 });
+  const toolRef = useRef('pencil');
+  const brushSizeRef = useRef(1);
+  const colorRef = useRef('#a78bfa');
+  const opacityRef = useRef(1);
+  const mirrorXRef = useRef(false);
+  const activeLayerRef = useRef(0);
+  const layersRef = useRef([{ id:1, name:'Layer 1', data:mkData(32,32), visible:true }]);
+
+  const historyRef = useRef([]);
+  const historyIdxRef = useRef(-1);
+
+  const isDrawingRef = useRef(false);
+  const isPanningRef = useRef(false);
+  const lastPtRef = useRef(null);
+  const startPtRef = useRef(null);
+  const panStartRef = useRef(null);
+  const panOffsetStartRef = useRef(null);
+
+  // Accumulated zoom for smooth touchpad
+  const zoomAccRef = useRef(0);
+  const zoomRafRef = useRef(null);
+
+  const mainCanvasRef = useRef(null);
+  const gridCanvasRef = useRef(null);
+  const previewCanvasRef = useRef(null);
+  const canvasAreaRef = useRef(null);
+  const layerThumbRefs = useRef([]);
+
+  // Sync refs
+  useEffect(()=>{ canvasSizeRef.current=canvasSize; },[canvasSize]);
+  useEffect(()=>{ zoomRef.current=zoom; },[zoom]);
+  useEffect(()=>{ offsetRef.current=offset; },[offset]);
+  useEffect(()=>{ toolRef.current=tool; },[tool]);
+  useEffect(()=>{ brushSizeRef.current=brushSize; },[brushSize]);
+  useEffect(()=>{ colorRef.current=color; setHexInput(color.slice(1).toUpperCase()); },[color]);
+  useEffect(()=>{ opacityRef.current=opacity; },[opacity]);
+  useEffect(()=>{ mirrorXRef.current=mirrorX; },[mirrorX]);
+  useEffect(()=>{ activeLayerRef.current=activeLayer; },[activeLayer]);
+  useEffect(()=>{ layersRef.current=layers; },[layers]);
+
+  const updateHistBtn = () => {
+    setCanUndo(historyIdxRef.current >= 0);
+    setCanRedo(historyIdxRef.current < historyRef.current.length - 1);
+  };
+
+  const pushHistory = useCallback(() => {
+    const snap = layersRef.current.map(l=>({...l, data:cloneData(l.data)}));
+    const h = historyRef.current.slice(0, historyIdxRef.current+1);
+    h.push(snap); if(h.length>60) h.shift();
+    historyRef.current=h; historyIdxRef.current=h.length-1; updateHistBtn();
+  },[]);
+
+  const applySnap = useCallback((snap) => {
+    const r = snap.map(l=>({...l, data:cloneData(l.data)}));
+    layersRef.current=r; setLayers(r);
+  },[]);
+
+  const undo = useCallback(()=>{
+    if(historyIdxRef.current<0)return;
+    const snap=historyRef.current[historyIdxRef.current];
+    historyIdxRef.current--; applySnap(snap); updateHistBtn();
+  },[applySnap]);
+
+  const redo = useCallback(()=>{
+    if(historyIdxRef.current>=historyRef.current.length-1)return;
+    historyIdxRef.current++;
+    applySnap(historyRef.current[historyIdxRef.current]); updateHistBtn();
+  },[applySnap]);
+
+  const applyNewSize = useCallback((sz) => {
+    const newLayers=[{id:layerIdRef.current++, name:'Layer 1', data:mkData(sz,sz), visible:true}];
+    layersRef.current=newLayers; historyRef.current=[]; historyIdxRef.current=-1;
+    canvasSizeRef.current=sz; setCanvasSize(sz); setLayers(newLayers);
+    setActiveLayer(0); activeLayerRef.current=0;
+    setOffset({x:0,y:0}); offsetRef.current={x:0,y:0}; updateHistBtn();
+    const area=canvasAreaRef.current;
+    if(area){const m=Math.min(area.clientWidth,area.clientHeight); const z=Math.max(2,Math.min(48,Math.floor(m*0.8/sz))); zoomRef.current=z; setZoom(z);}
+  },[]);
+
+  // ── Render ────────────────────────────────────────────────────────
+  const renderMain = useCallback(() => {
+    const canvas=mainCanvasRef.current; if(!canvas)return;
+    const sz=canvasSizeRef.current, ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,sz,sz);
+    if(tweaks.checkerboard){
+      for(let y=0;y<sz;y++)for(let x=0;x<sz;x++){
+        ctx.fillStyle=(x+y)%2===0?'#888':'#666'; ctx.fillRect(x,y,1,1);
+      }
+    }
+    layersRef.current.forEach(layer=>{
+      if(!layer.visible)return;
+      const id=new ImageData(new Uint8ClampedArray(layer.data),sz,sz);
+      const tmp=document.createElement('canvas'); tmp.width=sz; tmp.height=sz;
+      tmp.getContext('2d').putImageData(id,0,0); ctx.drawImage(tmp,0,0);
+    });
+  },[tweaks.checkerboard]);
+  useEffect(()=>{renderMain();},[renderMain,layers]);
+
+  const renderGrid = useCallback(()=>{
+    const canvas=gridCanvasRef.current; if(!canvas)return;
+    const sz=canvasSizeRef.current, z=zoomRef.current, px=sz*z;
+    canvas.width=Math.ceil(px); canvas.height=Math.ceil(px);
+    const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,px,px);
+    if(!showGrid||!tweaks.showGrid)return;
+    ctx.strokeStyle=`rgba(100,100,140,${tweaks.gridOpacity})`; ctx.lineWidth=0.5;
+    for(let x=0;x<=sz;x++){ctx.beginPath();ctx.moveTo(x*z,0);ctx.lineTo(x*z,px);ctx.stroke();}
+    for(let y=0;y<=sz;y++){ctx.beginPath();ctx.moveTo(0,y*z);ctx.lineTo(px,y*z);ctx.stroke();}
+  },[showGrid,zoom,canvasSize,tweaks.showGrid,tweaks.gridOpacity]);
+  useEffect(()=>{renderGrid();},[renderGrid]);
+
+  useEffect(()=>{
+    layers.forEach((layer,i)=>{
+      const c=layerThumbRefs.current[i]; if(!c)return;
+      const sz=canvasSizeRef.current; c.width=sz; c.height=sz;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(layer.data),sz,sz),0,0);
+    });
+  },[layers]);
+
+  // ── Coords ────────────────────────────────────────────────────────
+  const clientToPixel = useCallback((cx,cy)=>{
+    const area=canvasAreaRef.current; if(!area)return[0,0];
+    const rect=area.getBoundingClientRect();
+    const z=zoomRef.current, sz=canvasSizeRef.current, off=offsetRef.current;
+    const left=rect.width/2+off.x-(sz*z)/2;
+    const top =rect.height/2+off.y-(sz*z)/2;
+    const px=Math.floor((cx-rect.left-left)/z);
+    const py=Math.floor((cy-rect.top -top )/z);
+    return[Math.max(0,Math.min(sz-1,px)),Math.max(0,Math.min(sz-1,py))];
+  },[]);
+
+  const applyPixels = useCallback((srcData,pts,r,g,b,a)=>{
+    const data=cloneData(srcData),sz=canvasSizeRef.current,bs=brushSizeRef.current,half=Math.floor(bs/2);
+    pts.forEach(([px,py])=>{
+      for(let dy=0;dy<bs;dy++)for(let dx=0;dx<bs;dx++){
+        const nx=px+dx-half,ny=py+dy-half;
+        setPixel(data,sz,nx,ny,r,g,b,a);
+        if(mirrorXRef.current)setPixel(data,sz,sz-1-nx,ny,r,g,b,a);
+      }
+    });
+    return data;
+  },[]);
+
+  const renderPreview = useCallback((pts)=>{
+    const canvas=previewCanvasRef.current; if(!canvas)return;
+    const sz=canvasSizeRef.current,ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,sz,sz);
+    const{r,g,b,a}=hexToRgba(colorRef.current,opacityRef.current);
+    ctx.fillStyle=`rgba(${r},${g},${b},${a/255})`;
+    pts.forEach(([px,py])=>{ctx.fillRect(px,py,1,1);if(mirrorXRef.current)ctx.fillRect(sz-1-px,py,1,1);});
+  },[]);
+
+  const clearPreview = useCallback(()=>{
+    const c=previewCanvasRef.current;
+    if(c)c.getContext('2d').clearRect(0,0,canvasSizeRef.current,canvasSizeRef.current);
+  },[]);
+
+  const commitLayer = useCallback((newData)=>{
+    const idx=activeLayerRef.current;
+    const nl=layersRef.current.map((l,i)=>i===idx?{...l,data:newData}:l);
+    layersRef.current=nl; setLayers(nl);
+  },[]);
+
+  // ── Pointer events ────────────────────────────────────────────────
+  const handlePointerDown = useCallback((e)=>{
+    // Middle click OR alt+drag → pan
+    if(e.button===1||(e.altKey&&e.button===0)||toolRef.current==='move'){
+      e.preventDefault();
+      isPanningRef.current=true;
+      panStartRef.current={x:e.clientX,y:e.clientY};
+      panOffsetStartRef.current={...offsetRef.current};
+      setIsPanning(true); return;
+    }
+    if(e.button!==0&&e.button!==2)return;
+    e.preventDefault();
+    const[x,y]=clientToPixel(e.clientX,e.clientY);
+    const erase=e.button===2||toolRef.current==='eraser';
+    const{r,g,b,a}=erase?{r:0,g:0,b:0,a:0}:hexToRgba(colorRef.current,opacityRef.current);
+    const sz=canvasSizeRef.current;
+    const layer=layersRef.current[activeLayerRef.current];
+
+    if(toolRef.current==='eyedropper'){
+      const[pr,pg,pb,pa]=getPixel(layer.data,sz,x,y);
+      if(pa>0){const h=rgbaToHex(pr,pg,pb);setColor(h);colorRef.current=h;} return;
+    }
+    if(toolRef.current==='fill'){
+      pushHistory();
+      const nd=cloneData(layer.data); floodFill(nd,sz,sz,x,y,r,g,b,a); commitLayer(nd); return;
+    }
+    pushHistory();
+    isDrawingRef.current=true; startPtRef.current=[x,y]; lastPtRef.current=[x,y];
+    if(toolRef.current==='pencil'||toolRef.current==='eraser'){
+      commitLayer(applyPixels(layer.data,[[x,y]],r,g,b,a));
+    }
+    if(toolRef.current==='line'||toolRef.current==='rect') renderPreview([[x,y]]);
+  },[clientToPixel,pushHistory,commitLayer,applyPixels,renderPreview]);
+
+  const handlePointerMove = useCallback((e)=>{
+    const[x,y]=clientToPixel(e.clientX,e.clientY);
+    setCursorPos([x,y]);
+    if(isPanningRef.current){
+      const dx=e.clientX-panStartRef.current.x, dy=e.clientY-panStartRef.current.y;
+      const off={x:panOffsetStartRef.current.x+dx, y:panOffsetStartRef.current.y+dy};
+      offsetRef.current=off; setOffset(off); return;
+    }
+    if(!isDrawingRef.current)return;
+    const[lx,ly]=lastPtRef.current;
+    const erase=toolRef.current==='eraser';
+    const{r,g,b,a}=erase?{r:0,g:0,b:0,a:0}:hexToRgba(colorRef.current,opacityRef.current);
+    if(toolRef.current==='pencil'||toolRef.current==='eraser'){
+      if(x===lx&&y===ly)return;
+      commitLayer(applyPixels(layersRef.current[activeLayerRef.current].data,linePts(lx,ly,x,y),r,g,b,a));
+      lastPtRef.current=[x,y];
+    }
+    if(toolRef.current==='line') renderPreview(linePts(startPtRef.current[0],startPtRef.current[1],x,y));
+    if(toolRef.current==='rect') renderPreview(rectPts(startPtRef.current[0],startPtRef.current[1],x,y,e.shiftKey));
+  },[clientToPixel,commitLayer,applyPixels,renderPreview]);
+
+  const handlePointerUp = useCallback((e)=>{
+    if(isPanningRef.current){isPanningRef.current=false;setIsPanning(false);return;}
+    if(!isDrawingRef.current)return;
+    const[x,y]=clientToPixel(e.clientX,e.clientY);
+    const[sx,sy]=startPtRef.current;
+    const{r,g,b,a}=hexToRgba(colorRef.current,opacityRef.current);
+    const layer=layersRef.current[activeLayerRef.current];
+    if(toolRef.current==='line'){clearPreview();commitLayer(applyPixels(layer.data,linePts(sx,sy,x,y),r,g,b,a));}
+    if(toolRef.current==='rect'){clearPreview();commitLayer(applyPixels(layer.data,rectPts(sx,sy,x,y,e.shiftKey),r,g,b,a));}
+    isDrawingRef.current=false;
+  },[clientToPixel,commitLayer,applyPixels,clearPreview]);
+
+  useEffect(()=>{
+    const up=e=>handlePointerUp(e), mv=e=>handlePointerMove(e);
+    window.addEventListener('pointerup',up); window.addEventListener('pointermove',mv);
+    return()=>{window.removeEventListener('pointerup',up);window.removeEventListener('pointermove',mv);};
+  },[handlePointerUp,handlePointerMove]);
+
+  // ── Smooth wheel zoom + two-finger pan ────────────────────────────
+  useEffect(()=>{
+    const area=canvasAreaRef.current; if(!area)return;
+    const handler=(e)=>{
+      e.preventDefault();
+      if(e.ctrlKey){
+        // Pinch-to-zoom (trackpad) or Ctrl+scroll (mouse)
+        // Normalize delta: trackpad gives small pixel deltas, mouse gives large line deltas
+        let delta=e.deltaY;
+        if(e.deltaMode===1) delta*=30;   // lines → px
+        if(e.deltaMode===2) delta*=300;  // pages → px
+        // Accumulate for smooth animation frame
+        zoomAccRef.current+=delta;
+        if(zoomRafRef.current) cancelAnimationFrame(zoomRafRef.current);
+        zoomRafRef.current=requestAnimationFrame(()=>{
+          const acc=zoomAccRef.current; zoomAccRef.current=0;
+          const factor=Math.pow(0.994, acc); // very smooth
+          setZoom(z=>{
+            const nz=Math.max(1,Math.min(64,z*factor));
+            zoomRef.current=nz; return nz;
+          });
+        });
+      } else {
+        // Two-finger scroll → pan
+        let dx=e.deltaX, dy=e.deltaY;
+        if(e.deltaMode===1){dx*=20;dy*=20;}
+        setOffset(off=>{
+          const no={x:off.x-dx, y:off.y-dy};
+          offsetRef.current=no; return no;
+        });
+      }
+    };
+    area.addEventListener('wheel',handler,{passive:false});
+    return()=>area.removeEventListener('wheel',handler);
+  },[]);
+
+  // ── Keyboard ──────────────────────────────────────────────────────
+  useEffect(()=>{
+    const h=(e)=>{
+      if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+      if((e.metaKey||e.ctrlKey)&&e.key==='z'&&!e.shiftKey){e.preventDefault();undo();return;}
+      if((e.metaKey||e.ctrlKey)&&(e.key==='y'||(e.shiftKey&&e.key==='z'))){e.preventDefault();redo();return;}
+      const map={b:'pencil',e:'eraser',f:'fill',i:'eyedropper',l:'line',r:'rect'};
+      if(map[e.key]){setTool(map[e.key]);toolRef.current=map[e.key];}
+      if(e.key==='g')setShowGrid(p=>!p);
+      if(e.key==='m'){setMirrorX(p=>{mirrorXRef.current=!p;return !p;});}
+    };
+    window.addEventListener('keydown',h);
+    return()=>window.removeEventListener('keydown',h);
+  },[undo,redo]);
+
+  // ── Tweaks external toggle (for toolbar button in parent frame) ───
+  useEffect(()=>{
+    const h=(e)=>{
+      if(e.data?.type==='__activate_edit_mode') setPanelVis(p=>({...p,tweaks:true}));
+      if(e.data?.type==='__deactivate_edit_mode') setPanelVis(p=>({...p,tweaks:false}));
+    };
+    window.addEventListener('message',h);
+    window.parent.postMessage({type:'__edit_mode_available'},'*');
+    return()=>window.removeEventListener('message',h);
+  },[]);
+  useEffect(()=>{
+    window.parent.postMessage({type:'__edit_mode_set_keys',edits:tweaks},'*');
+  },[tweaks]);
+
+  // ── Export ────────────────────────────────────────────────────────
+  const exportPNG=(scale=1)=>{
+    const sz=canvasSizeRef.current,c=document.createElement('canvas');
+    c.width=sz*scale; c.height=sz*scale;
+    const ctx=c.getContext('2d'); ctx.imageSmoothingEnabled=false;
+    layersRef.current.forEach(layer=>{
+      if(!layer.visible)return;
+      const id=new ImageData(new Uint8ClampedArray(layer.data),sz,sz);
+      const tmp=document.createElement('canvas'); tmp.width=sz; tmp.height=sz;
+      tmp.getContext('2d').putImageData(id,0,0); ctx.drawImage(tmp,0,0,sz*scale,sz*scale);
+    });
+    const a=document.createElement('a'); a.href=c.toDataURL('image/png');
+    a.download=`pixel-art-${sz*scale}x${sz*scale}.png`; a.click();
+  };
+
+  const clearLayer=()=>{
+    if(!confirm('Clear active layer?'))return;
+    pushHistory(); commitLayer(mkData(canvasSizeRef.current,canvasSizeRef.current));
+  };
+
+  // Layer renaming
+  const [renamingLayer, setRenamingLayer] = useState(null);
+  const [renameValue, setRenameValue] = useState('');
+  const renameInputRef = useRef(null);
+
+  const startRename = (e, i) => {
+    e.stopPropagation();
+    setRenamingLayer(i);
+    setRenameValue(layersRef.current[i].name);
+    setTimeout(() => { if (renameInputRef.current) { renameInputRef.current.focus(); renameInputRef.current.select(); } }, 0);
+  };
+  const commitRename = () => {
+    if (renamingLayer === null) return;
+    const name = renameValue.trim() || layersRef.current[renamingLayer].name;
+    const nl = layersRef.current.map((l,i) => i===renamingLayer ? {...l, name} : l);
+    layersRef.current = nl; setLayers(nl); setRenamingLayer(null);
+  };
+
+  const addLayer=()=>{
+    const sz=canvasSizeRef.current,nl={id:layerIdRef.current++,name:`Layer ${layerIdRef.current-1}`,data:mkData(sz,sz),visible:true};
+    const newL=[...layersRef.current,nl]; layersRef.current=newL; setLayers(newL);
+    const idx=newL.length-1; activeLayerRef.current=idx; setActiveLayer(idx);
+  };
+  const toggleVis=(i)=>{const nl=layersRef.current.map((l,j)=>j===i?{...l,visible:!l.visible}:l);layersRef.current=nl;setLayers(nl);};
+  const deleteLayer=(i)=>{
+    if(layersRef.current.length<=1)return;
+    const nl=layersRef.current.filter((_,j)=>j!==i); layersRef.current=nl; setLayers(nl);
+    const ni=Math.min(activeLayerRef.current,nl.length-1); activeLayerRef.current=ni; setActiveLayer(ni);
+  };
+
+  const updateTweak=(k,v)=>setTweaks(t=>({...t,[k]:v}));
+
+  const sz=canvasSize, px=sz*zoom;
+  const displayZoom = zoom>=10 ? `${Math.round(zoom)}×` : `${zoom.toFixed(1)}×`;
+
+  const TOOLS=[
+    {id:'pencil',icon:I.pencil,label:'Pencil (B)'},
+    {id:'eraser',icon:I.eraser,label:'Eraser (E)'},
+    {id:'fill',icon:I.fill,label:'Fill (F)'},
+    {id:'eyedropper',icon:I.eyedrop,label:'Eyedropper (I)'},
+    {id:'line',icon:I.line,label:'Line (L)'},
+    {id:'rect',icon:I.rect,label:'Rectangle (R)'},
+  ];
+  const BRUSH_SIZES=[{s:1,d:4},{s:2,d:7},{s:3,d:10},{s:5,d:14}];
+
+  return (
+    <div className="app">
+      {/* TOPBAR */}
+      <div className="topbar">
+        <span className="topbar-logo">PIXEL</span>
+        <div className="topbar-sep"/>
+        <select className="canvas-size-select" value={canvasSize} onChange={e=>{
+          if(confirm(`Create new ${e.target.value}×${e.target.value} canvas? Current work will be lost.`))
+            applyNewSize(Number(e.target.value));
+        }}>
+          {[8,16,24,32,48,64,128].map(s=><option key={s} value={s}>{s}×{s}</option>)}
+        </select>
+        <div className="topbar-sep"/>
+        <button className="topbar-btn" onClick={undo} disabled={!canUndo}>{I.undo} Undo</button>
+        <button className="topbar-btn" onClick={redo} disabled={!canRedo}>{I.redo} Redo</button>
+        <div className="topbar-sep"/>
+        <button className={`topbar-btn ${showGrid?'active':''}`} onClick={()=>setShowGrid(p=>!p)}>
+          {I.grid} Grid
+        </button>
+        <button className={`topbar-btn ${mirrorX?'active':''}`} onClick={()=>{setMirrorX(p=>{mirrorXRef.current=!p;return !p;});}}>
+          {I.mirror} Mirror
+        </button>
+        <div className="topbar-sep"/>
+        {/* Windows dropdown */}
+        <DropdownMenu
+          label={<>{I.panels} Windows</>}
+          items={[
+            { label: 'Tweaks', checked: panelVis.tweaks, action: () => togglePanel('tweaks') },
+          ]}
+        />
+        <div className="topbar-right">
+          <button className="topbar-btn" onClick={()=>exportPNG(1)}>{I.download} 1×</button>
+          <button className="topbar-btn" onClick={()=>exportPNG(8)}>{I.download} 8×</button>
+          <button className="topbar-btn danger" onClick={clearLayer}>{I.trash}</button>
+        </div>
+      </div>
+
+      <div className="main">
+        {/* LEFT TOOLBAR */}
+        <div className="toolbar">
+          {TOOLS.map(t=>(
+            <button key={t.id} className={`tool-btn ${tool===t.id?'active':''}`}
+              onClick={()=>{setTool(t.id);toolRef.current=t.id;}}>
+              {t.icon}<span className="tool-tip">{t.label}</span>
+            </button>
+          ))}
+          <div className="tool-sep"/>
+          <button className="tool-btn" onClick={undo} disabled={!canUndo}>
+            {I.undo}<span className="tool-tip">Undo (Ctrl+Z)</span>
+          </button>
+          <button className="tool-btn" onClick={redo} disabled={!canRedo}>
+            {I.redo}<span className="tool-tip">Redo (Ctrl+Y)</span>
+          </button>
+        </div>
+
+        {/* CANVAS */}
+        <div
+          className={`canvas-area${isPanning?' panning':''}`}
+          ref={canvasAreaRef}
+          onPointerDown={handlePointerDown}
+          onPointerLeave={()=>setCursorPos(null)}
+          onContextMenu={e=>e.preventDefault()}
+          style={{ cursor: isPanning ? 'grabbing' : tool==='fill'?'copy':tool==='eyedropper'?'crosshair':'crosshair' }}
+        >
+          <div style={{
+            position:'absolute',
+            left:`calc(50% + ${offset.x}px - ${px/2}px)`,
+            top:`calc(50% + ${offset.y}px - ${px/2}px)`,
+            width:px, height:px,
+            boxShadow:'0 0 0 1px #333340, 0 8px 40px rgba(0,0,0,0.6)',
+          }}>
+            <canvas ref={mainCanvasRef} width={sz} height={sz}
+              style={{display:'block',width:px,height:px,imageRendering:'pixelated'}}/>
+            <canvas ref={gridCanvasRef} width={Math.ceil(px)} height={Math.ceil(px)}
+              style={{position:'absolute',top:0,left:0,width:px,height:px,pointerEvents:'none'}}/>
+            <canvas ref={previewCanvasRef} width={sz} height={sz}
+              style={{position:'absolute',top:0,left:0,width:px,height:px,imageRendering:'pixelated',pointerEvents:'none'}}/>
+          </div>
+        </div>
+
+        {/* RIGHT PANEL */}
+        <div className="right-panel">
+          <div className="panel-section">
+            <div className="panel-label">Color</div>
+            <div className="color-preview-row">
+              <div className="color-swatch-main" style={{background:color}}>
+                <input type="color" value={color} onChange={e=>{setColor(e.target.value);colorRef.current=e.target.value;}}/>
+              </div>
+              <input className="color-hex" value={hexInput} maxLength={6} spellCheck={false}
+                style={{textTransform:'uppercase'}}
+                onChange={e=>{
+                  setHexInput(e.target.value.toUpperCase());
+                  if(/^[0-9a-fA-F]{6}$/.test(e.target.value)){const h='#'+e.target.value;setColor(h);colorRef.current=h;}
+                }}/>
+            </div>
+            <div className="opacity-row">
+              <span className="opacity-label">A</span>
+              <input type="range" className="opacity-slider" min={0} max={1} step={0.01}
+                value={opacity} onChange={e=>{setOpacity(+e.target.value);opacityRef.current=+e.target.value;}}/>
+              <span style={{fontSize:11,color:'#666677',minWidth:28,textAlign:'right'}}>{Math.round(opacity*100)}%</span>
+            </div>
+          </div>
+
+          <div className="panel-section">
+            <div className="panel-label">Brush Size</div>
+            <div className="brush-sizes">
+              {BRUSH_SIZES.map(bs=>(
+                <button key={bs.s} className={`brush-size-btn ${brushSize===bs.s?'active':''}`}
+                  style={{width:bs.d+12,height:bs.d+12}}
+                  onClick={()=>{setBrushSize(bs.s);brushSizeRef.current=bs.s;}}>
+                  <div className="brush-dot" style={{width:bs.d,height:bs.d}}/>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel-section">
+            <div className="panel-label">Palette</div>
+            <div className="palette-grid">
+              {palette.map((c,i)=>(
+                <div key={i} className={`palette-cell ${color===c?'selected':''}`}
+                  style={{background:c}}
+                  onClick={()=>{setColor(c);colorRef.current=c;}}
+                  onContextMenu={e=>{e.preventDefault();setPalette(p=>p.filter((_,j)=>j!==i));}}
+                  title={c}/>
+              ))}
+              <div className="palette-add"
+                onClick={()=>{if(!palette.includes(color))setPalette(p=>[...p,color]);}}
+                title="Add current color">+</div>
+            </div>
+            <div style={{fontSize:10,color:'#444455',marginTop:6}}>Right-click to remove</div>
+          </div>
+
+          <div className="panel-section">
+            <div className="panel-label">Zoom</div>
+            <div className="zoom-row">
+              <button className="zoom-btn" onClick={()=>setZoom(z=>{const nz=Math.max(1,z-1);zoomRef.current=nz;return nz;})}>−</button>
+              <span className="zoom-label">{displayZoom}</span>
+              <button className="zoom-btn" onClick={()=>setZoom(z=>{const nz=Math.min(64,z+1);zoomRef.current=nz;return nz;})}>+</button>
+              <button className="zoom-fit-btn" onClick={()=>{
+                setOffset({x:0,y:0});offsetRef.current={x:0,y:0};
+                const area=canvasAreaRef.current;
+                if(area){const m=Math.min(area.clientWidth,area.clientHeight);const z=Math.max(1,Math.min(64,Math.floor(m*0.85/canvasSizeRef.current)));zoomRef.current=z;setZoom(z);}
+              }}>Fit</button>
+            </div>
+            <div style={{fontSize:10,color:'#333344',marginTop:6}}>Pinch or Ctrl+scroll to zoom<br/>Two-finger scroll to pan</div>
+          </div>
+
+          <div className="panel-section" style={{flex:1}}>
+            <div className="panel-label">Layers</div>
+            {[...layers].reverse().map((layer,ri)=>{
+              const i=layers.length-1-ri;
+              return(
+                <div key={layer.id} className={`layer-row ${activeLayer===i?'active':''}`}
+                  onClick={()=>{if(renamingLayer!==i){setActiveLayer(i);activeLayerRef.current=i;}}}>
+                  <canvas ref={el=>layerThumbRefs.current[i]=el} className="layer-thumb" width={sz} height={sz}/>
+                  {renamingLayer===i ? (
+                    <input
+                      ref={renameInputRef}
+                      className="layer-name-input"
+                      value={renameValue}
+                      onChange={e=>setRenameValue(e.target.value)}
+                      onBlur={commitRename}
+                      onKeyDown={e=>{if(e.key==='Enter')commitRename();if(e.key==='Escape'){setRenamingLayer(null);}}}
+                      onClick={e=>e.stopPropagation()}
+                    />
+                  ) : (
+                    <span className="layer-name" onDoubleClick={e=>startRename(e,i)} title="Double-click to rename">{layer.name}</span>
+                  )}
+                  <button className="layer-vis" onClick={e=>{e.stopPropagation();toggleVis(i);}}>
+                    {layer.visible?I.eye:I.eyeOff}
+                  </button>
+                  {layers.length>1&&(
+                    <button className="layer-vis" onClick={e=>{e.stopPropagation();deleteLayer(i);}} style={{color:'#884444'}}>✕</button>
+                  )}
+                </div>
+              );
+            })}
+            <button className="add-layer-btn" onClick={addLayer}>+ Add Layer</button>
+          </div>
+        </div>
+
+        {/* FLOATING PANEL: Tweaks */}
+        <FloatingPanel
+          title="TWEAKS"
+          visible={panelVis.tweaks}
+          onClose={()=>togglePanel('tweaks')}
+          defaultPos={{ x: 80, y: 60 }}
+        >
+          <div className="tweak-row">
+            <div className="tweak-check">
+              <input type="checkbox" id="tw-grid" checked={tweaks.showGrid} onChange={e=>updateTweak('showGrid',e.target.checked)}/>
+              <label htmlFor="tw-grid">Show grid</label>
+            </div>
+          </div>
+          <div className="tweak-row">
+            <label>Grid opacity: {Math.round(tweaks.gridOpacity*100)}%</label>
+            <input type="range" min={0.05} max={1} step={0.05} value={tweaks.gridOpacity} onChange={e=>updateTweak('gridOpacity',+e.target.value)}/>
+          </div>
+          <div className="tweak-row">
+            <div className="tweak-check">
+              <input type="checkbox" id="tw-checker" checked={tweaks.checkerboard} onChange={e=>updateTweak('checkerboard',e.target.checked)}/>
+              <label htmlFor="tw-checker">Checkerboard BG</label>
+            </div>
+          </div>
+        </FloatingPanel>
+      </div>
+
+      {/* STATUS BAR */}
+      <div className="status-bar">
+        {cursorPos&&<><div className="status-item">X: <span>{cursorPos[0]}</span></div><div className="status-item">Y: <span>{cursorPos[1]}</span></div></>}
+        <div className="status-item">Canvas: <span>{canvasSize}×{canvasSize}</span></div>
+        <div className="status-item">Zoom: <span>{displayZoom}</span></div>
+        <div className="status-item">Tool: <span>{tool}</span></div>
+        <div className="status-item">Layer: <span>{layers[activeLayer]?.name}</span></div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
